@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单统计管理系统</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary:#4361ee; --primary-light:#eef1fd; --success:#2ecc71; --info:#3498db; --danger:#e74c3c; --bg:#f0f4f8; --card-bg:#ffffff; --border:#e2e8f0; --text:#1a202c; --text-secondary:#64748b; --shadow:0 4px 6px rgba(0,0,0,0.07); --radius:12px; }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+        .app-header { background:linear-gradient(135deg, #1e3a5f, #1a3354); color:#fff; padding:0 24px; height:64px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+        .app-header h1 { font-size:1.3rem; }
+        .btn { display:inline-flex; align-items:center; gap:6px; padding:10px 18px; border-radius:6px; font-size:0.9rem; font-weight:500; cursor:pointer; border:none; transition:0.2s; background:#fff; color:var(--primary); border:2px solid var(--primary); }
+        .btn:hover { background:var(--primary-light); }
+        .btn-primary { background:var(--primary); color:#fff; border:none; } .btn-primary:hover { background:#3a56d4; }
+        .btn-success { background:var(--success); color:#fff; border:none; } .btn-success:hover { background:#27ae60; }
+        .btn-xs { padding:4px 10px; font-size:0.75rem; border-radius:5px; }
+        .btn-danger-text { background:transparent; color:var(--danger); border:1px solid transparent; }
+        .btn-danger-text:hover { background:#fdedec; border-color:#f5c6cb; }
+        .main-container { max-width:1500px; margin:0 auto; padding:20px; }
+        .stats-bar { display:flex; gap:16px; margin-bottom:20px; flex-wrap:wrap; }
+        .stat-card { flex:1; min-width:150px; background:var(--card-bg); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow); display:flex; align-items:center; gap:14px; }
+        .stat-icon { font-size:28px; } .stat-value { font-size:1.6rem; font-weight:700; } .stat-label { font-size:0.8rem; color:var(--text-secondary); }
+        .toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; align-items:center; }
+        .search-input { padding:10px 16px; border:2px solid var(--border); border-radius:6px; font-size:0.9rem; width:220px; transition:0.2s; }
+        .search-input:focus { outline:none; border-color:var(--primary); }
+        .filter-group { display:flex; align-items:center; gap:8px; }
+        .filter-group label { font-size:0.85rem; color:var(--text-secondary); white-space:nowrap; }
+        .filter-group input[type="date"], .filter-group select { padding:8px 10px; border:2px solid var(--border); border-radius:6px; font-size:0.85rem; }
+        .filter-group input[type="date"]:focus, .filter-group select:focus { outline:none; border-color:var(--primary); }
+        .orders-list { display:flex; flex-direction:column; gap:16px; }
+        .order-card { background:var(--card-bg); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; border-left: 5px solid transparent; }
+        .order-card-header { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:#fafbfc; border-bottom:1px solid var(--border); cursor:pointer; user-select:none; gap:12px; flex-wrap:wrap; }
+        .order-number { font-weight:700; color:var(--primary); }
+        .order-summary { color:var(--success); font-weight:600; }
+        .order-card-body { padding:0; display:none; overflow-x:auto; } .order-card-body.open { display:block; }
+        table { width:100%; border-collapse:collapse; font-size:0.85rem; min-width:1500px; }
+        th { background:#f8fafc; padding:10px 8px; text-align:left; font-weight:600; color:var(--text-secondary); border-bottom:2px solid var(--border); white-space:nowrap; }
+        td { padding:8px; border-bottom:1px solid #f1f5f9; }
+        .summary-row td { font-weight:700; border-top:2px solid var(--border); }
+        .grand-total { margin-top:24px; background:linear-gradient(135deg, #1e3a5f, #1a3354); color:#fff; border-radius:var(--radius); padding:20px 28px; display:flex; justify-content:space-between; align-items:center; }
+        .grand-total .total-value { font-size:2rem; font-weight:800; }
+        .modal-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+        .modal { background:#fff; border-radius:var(--radius); width:90%; max-width:650px; padding:24px; box-shadow:0 10px 25px rgba(0,0,0,0.2); max-height:90vh; overflow-y:auto; }
+        .modal h3 { margin-bottom:16px; } .form-group { margin-bottom:12px; }
+        .form-group label { display:block; font-weight:600; margin-bottom:4px; font-size:0.85rem; }
+        .form-group input, .form-group textarea { width:100%; padding:9px; border:2px solid var(--border); border-radius:6px; font-size:0.9rem; }
+        .form-row { display:flex; gap:12px; } .form-row .form-group { flex:1; }
+        .modal-footer { display:flex; justify-content:flex-end; gap:10px; margin-top:20px; }
+        .hidden { display:none !important; } .empty { text-align:center; padding:60px; color:var(--text-secondary); }
+
+        .color-picker-group { display: flex; gap: 12px; align-items: center; }
+        .color-option { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; transition: 0.2s; }
+        .color-option.green { background: #2ecc71; } .color-option.blue { background: #3498db; } .color-option.red { background: #e74c3c; }
+        .color-option.selected { border-color: #1a202c; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1a202c; }
+        .color-option:hover { opacity: 0.85; }
+
+        @media (max-width:768px) { .toolbar { flex-direction:column; align-items:stretch; } .search-input { width:100%; } .filter-group { flex-wrap:wrap; } }
+    </style>
+</head>
+<body>
+    <header class="app-header">
+        <h1>📊 订单统计管理系统</h1>
+        <div>
+            <button class="btn btn-success" onclick="openAddModal()">➕ 添加物品</button>
+            <button class="btn" onclick="exportExcel()">📥 导出Excel</button>
+            <button class="btn" onclick="importExcel()">📤 导入Excel</button>
+        </div>
+    </header>
+
+    <input type="file" id="importFileInput" accept=".xlsx, .xls" style="display:none" onchange="handleFileSelect(event)">
+
+    <div class="main-container">
+        <div class="stats-bar">
+            <div class="stat-card"><span class="stat-icon">📋</span><div><div class="stat-value" id="statOrders">0</div><div class="stat-label">采购订单数</div></div></div>
+            <div class="stat-card"><span class="stat-icon">📦</span><div><div class="stat-value" id="statItems">0</div><div class="stat-label">物品总数</div></div></div>
+            <div class="stat-card"><span class="stat-icon">💰</span><div><div class="stat-value" id="statProfit">¥0</div><div class="stat-label">总利润</div></div></div>
+        </div>
+
+        <!-- 增强的搜索与筛选栏 -->
+        <div class="toolbar" id="filterBar">
+            <input type="text" class="search-input" placeholder="🔍 搜索关键词..." id="searchInput" oninput="applyFilters()">
+            <div class="filter-group">
+                <label>📅 从</label>
+                <input type="date" id="filterDateFrom" onchange="applyFilters()">
+                <label>至</label>
+                <input type="date" id="filterDateTo" onchange="applyFilters()">
+            </div>
+            <div class="filter-group">
+                <label>👤 采购员</label>
+                <select id="filterPurchaser" onchange="applyFilters()">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>🎨 颜色</label>
+                <select id="filterColor" onchange="applyFilters()">
+                    <option value="">全部</option>
+                    <option value="#2ecc71">绿色</option>
+                    <option value="#3498db">蓝色</option>
+                    <option value="#e74c3c">红色</option>
+                </select>
+            </div>
+            <button class="btn btn-xs btn-primary" onclick="clearFilters()">🔄 清除筛选</button>
+            <span style="color: var(--text-secondary); font-size:0.85rem" id="orderCount">共 0 个订单</span>
+        </div>
+
+        <div id="ordersContainer"></div>
+
+        <div class="grand-total hidden" id="grandTotalBar">
+            <div><div>📊 所有订单总计</div><div style="font-size:0.8rem; opacity:0.8" id="grandSub"></div></div>
+            <div class="total-value" id="grandTotalValue">¥0</div>
+        </div>
+    </div>
+
+    <!-- 添加/编辑模态框（无变化） -->
+    <div class="modal-overlay hidden" id="modalOverlay">
+        <div class="modal">
+            <h3 id="modalTitle">➕ 添加物品</h3>
+            <form id="itemForm">
+                <input type="hidden" id="itemId">
+                <div class="form-row">
+                    <div class="form-group"><label>采购订单号 <span style="color:red">*</span></label><input type="text" id="orderNumber" required placeholder="例如：PO-2024-001"></div>
+                    <div class="form-group"><label>采购日期</label><input type="date" id="orderDate"></div>
+                </div>
+                <div class="form-group"><label>物品名称 <span style="color:red">*</span></label><input type="text" id="itemName" required placeholder="请输入物品名称"></div>
+                <div class="form-group"><label>颜色/规格</label><input type="text" id="color" placeholder="例如：红色、蓝色"></div>
+                <div class="form-row">
+                    <div class="form-group"><label>采购数量</label><input type="number" min="0" id="purchaseQuantity" placeholder="0"></div>
+                    <div class="form-group"><label>入货单价(¥)</label><input type="number" step="0.01" id="unitCost" placeholder="0.00"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>出货单价(¥) <span style="color:red">*</span></label><input type="number" step="0.01" id="unitPrice" required placeholder="0.00"></div>
+                    <div class="form-group"><label>出货总数</label><input type="number" min="0" id="quantity" placeholder="0"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>金额(¥) <small style="color:green" id="totalPriceHint">(自动计算：采购数量×出货单价)</small></label><input type="number" step="0.01" id="totalPrice" placeholder="自动计算"></div>
+                    <div class="form-group"><label>入货金额(¥) <small style="color:green" id="purchaseAmountHint">(自动计算：入货单价×出货总数)</small></label><input type="number" step="0.01" id="purchaseAmount" placeholder="自动计算"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>出货详情</label><textarea id="details" rows="2" placeholder="可选备注"></textarea></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>出货物流</label><input type="text" id="logistics" placeholder="物流单号/公司"></div>
+                    <div class="form-group"><label>采购人</label><input type="text" id="purchaser" placeholder="采购负责人"></div>
+                </div>
+                <div class="form-group">
+                    <label>订单颜色</label>
+                    <div class="color-picker-group">
+                        <div class="color-option green" data-color="#2ecc71" onclick="selectColor(this)"></div>
+                        <div class="color-option blue" data-color="#3498db" onclick="selectColor(this)"></div>
+                        <div class="color-option red" data-color="#e74c3c" onclick="selectColor(this)"></div>
+                        <span style="font-size:0.8rem; color:var(--text-secondary); margin-left:8px;">（可选）</span>
+                    </div>
+                    <input type="hidden" id="orderColor" value="">
+                </div>
+                <div class="form-group"><label>总利润(¥) <small style="color:green" id="profitHint">(自动计算：(出货单价-入货单价)×出货总数)</small></label><input type="number" step="0.01" id="profit" required placeholder="自动计算"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn" onclick="closeModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let allItems = [];
+        let expandedOrders = {};
+
+        const API = {
+            async getItems() { const res = await fetch('/api/order-items'); return res.json(); },
+            async addItem(data) { const res = await fetch('/api/order-items', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) }); if (!res.ok) throw new Error('添加失败'); return res.json(); },
+            async updateItem(id, data) { const res = await fetch(`/api/order-items/${id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) }); if (!res.ok) throw new Error('更新失败'); return res.json(); },
+            async deleteItem(id) { const res = await fetch(`/api/order-items/${id}`, { method:'DELETE' }); if (!res.ok) throw new Error('删除失败'); return res.json(); },
+            async deleteOrder(orderNumber) { const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}`, { method:'DELETE' }); if (!res.ok) throw new Error('删除失败'); return res.json(); },
+            async exportExcel() { const res = await fetch('/api/export'); if (!res.ok) throw new Error('导出失败'); const blob = await res.blob(); const url = window.URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `订单统计报表_${new Date().toISOString().slice(0,10)}.xlsx`; a.click(); window.URL.revokeObjectURL(url); },
+            async importItems(items) { const res = await fetch('/api/import', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(items) }); if (!res.ok) { const err = await res.json(); throw new Error(err.error || '导入失败'); } return res.json(); }
+        };
+
+        async function loadData() { allItems = await API.getItems(); populateFilterOptions(); applyFilters(); updateStats(); }
+
+        // 填充采购员下拉列表
+        function populateFilterOptions() {
+            const purchasers = [...new Set(allItems.map(i => i.purchaser).filter(p => p))].sort();
+            const select = document.getElementById('filterPurchaser');
+            const currentVal = select.value;
+            select.innerHTML = '<option value="">全部</option>';
+            purchasers.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p;
+                opt.textContent = p;
+                select.appendChild(opt);
+            });
+            select.value = currentVal;
+        }
+
+        function getFilteredOrders() {
+            const term = document.getElementById('searchInput').value.toLowerCase().trim();
+            const dateFrom = document.getElementById('filterDateFrom').value;
+            const dateTo = document.getElementById('filterDateTo').value;
+            const purchaser = document.getElementById('filterPurchaser').value;
+            const colorFilter = document.getElementById('filterColor').value;
+
+            let filtered = allItems;
+
+            // 关键词搜索
+            if (term) {
+                filtered = filtered.filter(item =>
+                    (item.order_number || '').toLowerCase().includes(term) ||
+                    (item.item_name || '').toLowerCase().includes(term) ||
+                    (item.color || '').toLowerCase().includes(term) ||
+                    (item.details || '').toLowerCase().includes(term) ||
+                    (item.logistics || '').toLowerCase().includes(term) ||
+                    (item.purchaser || '').toLowerCase().includes(term)
+                );
+            }
+
+            // 日期范围
+            if (dateFrom) {
+                filtered = filtered.filter(item => item.order_date >= dateFrom);
+            }
+            if (dateTo) {
+                filtered = filtered.filter(item => item.order_date <= dateTo);
+            }
+
+            // 采购员
+            if (purchaser) {
+                filtered = filtered.filter(item => item.purchaser === purchaser);
+            }
+
+            // 颜色
+            if (colorFilter) {
+                filtered = filtered.filter(item => item.order_color === colorFilter);
+            }
+
+            // 重新分组
+            const map = {};
+            filtered.forEach(item => {
+                if (!map[item.order_number]) map[item.order_number] = [];
+                map[item.order_number].push(item);
+            });
+            let orders = Object.keys(map).sort().map(on => {
+                const items = map[on];
+                const first = items[0];
+                return {
+                    orderNumber: on,
+                    items: items,
+                    totalProfit: items.reduce((s,i) => s + i.profit, 0),
+                    firstItemName: first.item_name || '',
+                    purchaser: first.purchaser || '',
+                    orderDate: first.order_date || '',
+                    orderColor: first.order_color || ''
+                };
+            });
+            return orders;
+        }
+
+        function applyFilters() {
+            renderOrders();
+            updateStats();
+        }
+
+        window.clearFilters = function() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('filterDateFrom').value = '';
+            document.getElementById('filterDateTo').value = '';
+            document.getElementById('filterPurchaser').value = '';
+            document.getElementById('filterColor').value = '';
+            applyFilters();
+        };
+
+        function updateStats() {
+            const orders = getFilteredOrders();
+            document.getElementById('statOrders').textContent = orders.length;
+            const totalItems = orders.reduce((sum, o) => sum + o.items.length, 0);
+            document.getElementById('statItems').textContent = totalItems;
+            const totalProfit = orders.reduce((sum, o) => sum + o.totalProfit, 0);
+            document.getElementById('statProfit').textContent = '¥'+totalProfit.toFixed(2);
+            document.getElementById('orderCount').textContent = `共 ${orders.length} 个订单`;
+            document.getElementById('grandTotalValue').textContent = '¥'+totalProfit.toFixed(2);
+            document.getElementById('grandSub').textContent = `${orders.length} 个订单 · ${totalItems} 件物品`;
+            document.getElementById('grandTotalBar').classList.toggle('hidden', totalItems === 0);
+        }
+
+        function renderOrders() {
+            const container = document.getElementById('ordersContainer');
+            const orders = getFilteredOrders();
+            if (allItems.length === 0) {
+                container.innerHTML = `<div class="empty"><h3>📭 暂无订单数据</h3><p>点击“添加物品”开始</p></div>`;
+                return;
+            }
+            if (orders.length === 0) {
+                container.innerHTML = `<div class="empty"><h3>🔍 没有匹配的订单</h3></div>`;
+                return;
+            }
+            container.innerHTML = orders.map(order => {
+                const isOpen = expandedOrders[order.orderNumber] || false;
+                let borderColor;
+                if (order.orderColor && order.orderColor !== '#ffffff') {
+                    borderColor = order.orderColor;
+                } else if (order.totalProfit > 0) {
+                    borderColor = '#2ecc71';
+                } else if (order.totalProfit < 0) {
+                    borderColor = '#e74c3c';
+                } else {
+                    borderColor = 'transparent';
+                }
+                const itemDisplay = order.items.length > 1 ? `${order.firstItemName} 等` : order.firstItemName;
+                const purchaserStr = order.purchaser ? ` · ${order.purchaser}` : '';
+                const dateStr = order.orderDate ? ` · ${order.orderDate}` : '';
+                return `
+                <div class="order-card" style="border-left-color: ${borderColor}">
+                    <div class="order-card-header" onclick="toggleOrder('${order.orderNumber}')">
+                        <div>
+                            <span class="order-number">${order.orderNumber}</span>
+                            <span style="margin-left:12px; color:var(--text-secondary)">
+                                ${itemDisplay} · 📦 ${order.items.length} 件${purchaserStr}${dateStr}
+                            </span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px">
+                            <span class="order-summary">¥${order.totalProfit.toFixed(2)}</span>
+                            <button class="btn btn-xs btn-primary" onclick="event.stopPropagation(); openAddModal('${order.orderNumber}')">+添加</button>
+                            <button class="btn btn-xs btn-danger-text" onclick="event.stopPropagation(); deleteWholeOrder('${order.orderNumber}')">🗑删除订单</button>
+                            <span>${isOpen ? '▲' : '▼'}</span>
+                        </div>
+                    </div>
+                    <div class="order-card-body ${isOpen ? 'open' : ''}">
+                        <table>
+                            <thead><tr>
+                                <th>物品名称</th><th>颜色</th><th>采购数量</th><th>出货单价</th><th>金额</th><th>入货单价</th><th>出货总数</th><th>入货总金额</th><th>出货物流</th><th>出货详细</th><th>采购人</th><th>采购日期</th><th>订单颜色</th><th>利润</th><th>操作</th>
+                            </tr></thead>
+                            <tbody>
+                                ${order.items.map(item => `
+                                <tr>
+                                    <td><strong>${item.item_name}</strong></td>
+                                    <td>${item.color || '-'}</td>
+                                    <td>${item.purchase_quantity || 0}</td>
+                                    <td>¥${(item.unit_price||0).toFixed(2)}</td>
+                                    <td>¥${(item.total_price||0).toFixed(2)}</td>
+                                    <td>¥${(item.unit_cost||0).toFixed(2)}</td>
+                                    <td>${item.quantity}</td>
+                                    <td>¥${(item.purchase_amount||0).toFixed(2)}</td>
+                                    <td>${item.logistics||'-'}</td>
+                                    <td style="max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap" title="${item.details||''}">${item.details||'-'}</td>
+                                    <td>${item.purchaser||'-'}</td>
+                                    <td>${item.order_date||'-'}</td>
+                                    <td><span style="display:inline-block; width:18px; height:18px; background:${item.order_color || '#ffffff'}; border:1px solid #ccc; vertical-align:middle;"></span></td>
+                                    <td style="color:#2ecc71; font-weight:600">¥${(item.profit||0).toFixed(2)}</td>
+                                    <td><button class="btn btn-xs" onclick="editItem(${item.id})">✏️</button><button class="btn btn-xs btn-danger-text" onclick="deleteSingleItem(${item.id})">🗑</button></td>
+                                </tr>`).join('')}
+                                <tr class="summary-row"><td colspan="13">📋 订单「${order.orderNumber}」汇总</td><td style="color:#2ecc71; font-weight:700; font-size:1rem">¥${order.totalProfit.toFixed(2)}</td><td></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        window.toggleOrder = function(orderNumber) { expandedOrders[orderNumber] = !expandedOrders[orderNumber]; renderOrders(); };
+
+        // 三色选择器
+        window.selectColor = function(el) {
+            document.querySelectorAll('.color-option').forEach(opt => opt.classList.remove('selected'));
+            el.classList.add('selected');
+            document.getElementById('orderColor').value = el.dataset.color;
+        };
+        function highlightColorBtn(colorVal) {
+            document.querySelectorAll('.color-option').forEach(opt => {
+                opt.classList.remove('selected');
+                if (opt.dataset.color === colorVal) opt.classList.add('selected');
+            });
+        }
+
+        const modal = document.getElementById('modalOverlay');
+        const form = document.getElementById('itemForm');
+        let editingId = null;
+        let autoTotalPrice = true, autoPurchaseAmount = true, autoProfit = true;
+
+        window.openAddModal = function(prefillOrder = '') {
+            editingId = null;
+            document.getElementById('modalTitle').textContent = '➕ 添加物品';
+            ['itemId','orderNumber','orderDate','itemName','color','unitCost','unitPrice','quantity','totalPrice','purchaseQuantity','purchaseAmount','details','logistics','purchaser','profit'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('orderNumber').value = prefillOrder;
+            document.getElementById('orderColor').value = '';
+            highlightColorBtn('');
+            autoTotalPrice = autoPurchaseAmount = autoProfit = true;
+            updateHints();
+            modal.classList.remove('hidden');
+        };
+        window.editItem = function(id) {
+            const item = allItems.find(i => i.id === id);
+            if (!item) return;
+            editingId = id;
+            document.getElementById('modalTitle').textContent = '✏️ 编辑物品';
+            document.getElementById('itemId').value = item.id;
+            document.getElementById('orderNumber').value = item.order_number;
+            document.getElementById('orderDate').value = item.order_date || '';
+            document.getElementById('itemName').value = item.item_name;
+            document.getElementById('color').value = item.color || '';
+            document.getElementById('unitCost').value = item.unit_cost || '';
+            document.getElementById('unitPrice').value = item.unit_price;
+            document.getElementById('quantity').value = item.quantity;
+            document.getElementById('totalPrice').value = item.total_price || '';
+            document.getElementById('purchaseQuantity').value = item.purchase_quantity || '';
+            document.getElementById('purchaseAmount').value = item.purchase_amount || '';
+            document.getElementById('details').value = item.details || '';
+            document.getElementById('logistics').value = item.logistics || '';
+            document.getElementById('purchaser').value = item.purchaser || '';
+            const colorVal = item.order_color || '';
+            document.getElementById('orderColor').value = colorVal;
+            highlightColorBtn(colorVal);
+            document.getElementById('profit').value = item.profit;
+            autoTotalPrice = autoPurchaseAmount = autoProfit = false;
+            updateHints();
+            modal.classList.remove('hidden');
+        };
+        window.closeModal = () => modal.classList.add('hidden');
+
+        function updateHints() {
+            document.getElementById('totalPriceHint').textContent = autoTotalPrice ? '(自动计算：采购数量×出货单价)' : '(手动输入)';
+            document.getElementById('purchaseAmountHint').textContent = autoPurchaseAmount ? '(自动计算：入货单价×出货总数)' : '(手动输入)';
+            document.getElementById('profitHint').textContent = autoProfit ? '(自动计算：(出货单价-入货单价)×出货总数)' : '(手动输入)';
+        }
+
+        const unitPriceEl = document.getElementById('unitPrice');
+        const quantityEl = document.getElementById('quantity');
+        const totalPriceEl = document.getElementById('totalPrice');
+        const unitCostEl = document.getElementById('unitCost');
+        const purchaseQuantityEl = document.getElementById('purchaseQuantity');
+        const purchaseAmountEl = document.getElementById('purchaseAmount');
+        const profitEl = document.getElementById('profit');
+
+        function calcTotalPrice() {
+            if (!autoTotalPrice) return;
+            const purQty = parseInt(purchaseQuantityEl.value) || 0;
+            const price = parseFloat(unitPriceEl.value);
+            if (!isNaN(purQty) && !isNaN(price) && purQty >= 0 && price > 0) totalPriceEl.value = (purQty * price).toFixed(2);
+        }
+        purchaseQuantityEl.addEventListener('input', () => { if (autoTotalPrice) calcTotalPrice(); else { autoTotalPrice = true; calcTotalPrice(); } });
+        unitPriceEl.addEventListener('input', () => { if (autoTotalPrice) calcTotalPrice(); else { autoTotalPrice = true; calcTotalPrice(); } });
+        totalPriceEl.addEventListener('input', () => { autoTotalPrice = false; updateHints(); });
+
+        function calcPurchaseAmount() {
+            if (!autoPurchaseAmount) return;
+            const cost = parseFloat(unitCostEl.value) || 0;
+            const qty = parseInt(quantityEl.value) || 0;
+            if (!isNaN(cost) && !isNaN(qty) && qty >= 0) purchaseAmountEl.value = (cost * qty).toFixed(2);
+        }
+        unitCostEl.addEventListener('input', () => { if (autoPurchaseAmount) calcPurchaseAmount(); else { autoPurchaseAmount = true; calcPurchaseAmount(); } });
+        quantityEl.addEventListener('input', () => { if (autoPurchaseAmount) calcPurchaseAmount(); else { autoPurchaseAmount = true; calcPurchaseAmount(); } });
+        purchaseAmountEl.addEventListener('input', () => { autoPurchaseAmount = false; updateHints(); });
+
+        function calcProfit() {
+            if (!autoProfit) return;
+            const price = parseFloat(unitPriceEl.value);
+            const cost = parseFloat(unitCostEl.value) || 0;
+            const qty = parseInt(quantityEl.value) || 0;
+            if (!isNaN(price) && !isNaN(cost) && !isNaN(qty) && qty >= 0) profitEl.value = ((price - cost) * qty).toFixed(2);
+        }
+        unitPriceEl.addEventListener('input', () => { if (autoProfit) calcProfit(); else { autoProfit = true; calcProfit(); } });
+        unitCostEl.addEventListener('input', () => { if (autoProfit) calcProfit(); else { autoProfit = true; calcProfit(); } });
+        quantityEl.addEventListener('input', () => { if (autoProfit) calcProfit(); else { autoProfit = true; calcProfit(); } });
+        profitEl.addEventListener('input', () => { autoProfit = false; updateHints(); });
+        updateHints();
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const data = {
+                order_number: document.getElementById('orderNumber').value.trim(),
+                order_date: document.getElementById('orderDate').value,
+                item_name: document.getElementById('itemName').value.trim(),
+                color: document.getElementById('color').value.trim(),
+                unit_cost: parseFloat(unitCostEl.value) || 0,
+                unit_price: parseFloat(unitPriceEl.value),
+                quantity: parseInt(quantityEl.value) || 0,
+                total_price: parseFloat(totalPriceEl.value) || 0,
+                purchase_quantity: parseInt(purchaseQuantityEl.value) || 0,
+                purchase_amount: parseFloat(purchaseAmountEl.value) || 0,
+                details: document.getElementById('details').value.trim(),
+                logistics: document.getElementById('logistics').value.trim(),
+                purchaser: document.getElementById('purchaser').value.trim(),
+                order_color: document.getElementById('orderColor').value,
+                profit: parseFloat(profitEl.value)
+            };
+            if (!data.order_number || !data.item_name || isNaN(data.unit_price) || data.quantity == null || isNaN(data.profit)) {
+                alert('请填写所有必填字段'); return;
+            }
+            try {
+                if (editingId) await API.updateItem(editingId, data);
+                else await API.addItem(data);
+                closeModal();
+                await loadData();
+            } catch (err) { alert('操作失败: ' + err.message); }
+        });
+
+        window.deleteSingleItem = async (id) => { if (!confirm('确定删除该物品吗？')) return; await API.deleteItem(id); await loadData(); };
+        window.deleteWholeOrder = async (orderNumber) => { if (!confirm(`确定删除整个订单“${orderNumber}”吗？`)) return; await API.deleteOrder(orderNumber); await loadData(); };
+        window.exportExcel = async () => { if (allItems.length===0) { alert('没有数据可导出'); return; } try { await API.exportExcel(); } catch(err) { alert('导出失败：' + err.message); } };
+        window.importExcel = function() { document.getElementById('importFileInput').click(); };
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                if (rows.length < 2) { alert('Excel文件中没有数据'); return; }
+                const header = rows[0].map(h => String(h).trim());
+                const idx = {
+                    order_number: header.indexOf('采购订单号'),
+                    item_name: header.indexOf('物品名称'),
+                    color: header.indexOf('颜色/规格'),
+                    purchase_quantity: header.indexOf('采购数量'),
+                    unit_price: header.indexOf('出货单价'),
+                    total_price: header.indexOf('金额'),
+                    unit_cost: header.indexOf('入货单价'),
+                    quantity: header.indexOf('出货总数'),
+                    purchase_amount: header.indexOf('入货总金额'),
+                    logistics: header.indexOf('出货物流'),
+                    details: header.indexOf('出货详细'),
+                    purchaser: header.indexOf('采购人'),
+                    order_date: header.indexOf('采购日期'),
+                    order_color: header.indexOf('订单颜色'),
+                    profit: header.indexOf('总利润')
+                };
+                if (idx.order_number===-1 || idx.item_name===-1 || idx.unit_price===-1 || idx.quantity===-1 || idx.profit===-1) {
+                    alert('Excel表头格式不正确，请使用本系统导出的Excel文件'); return;
+                }
+                const items = [];
+                for (let i=1; i<rows.length; i++) {
+                    const row = rows[i];
+                    const orderNumber = String(row[idx.order_number]||'').trim();
+                    if (!orderNumber) continue;
+                    const itemName = String(row[idx.item_name]||'').trim();
+                    if (!itemName) continue;
+                    items.push({
+                        order_number: orderNumber,
+                        item_name: itemName,
+                        color: String(row[idx.color] || ''),
+                        unit_cost: parseFloat(row[idx.unit_cost]) || 0,
+                        unit_price: parseFloat(row[idx.unit_price]) || 0,
+                        quantity: parseInt(row[idx.quantity]) || 0,
+                        total_price: parseFloat(row[idx.total_price]) || 0,
+                        purchase_quantity: parseInt(row[idx.purchase_quantity]) || 0,
+                        purchase_amount: parseFloat(row[idx.purchase_amount]) || 0,
+                        details: String(row[idx.details] || ''),
+                        logistics: String(row[idx.logistics] || ''),
+                        purchaser: String(row[idx.purchaser] || ''),
+                        order_date: String(row[idx.order_date] || ''),
+                        order_color: String(row[idx.order_color] || ''),
+                        profit: parseFloat(row[idx.profit]) || 0
+                    });
+                }
+                if (items.length === 0) { alert('未读取到有效数据'); return; }
+                if (confirm(`将要导入 ${items.length} 条记录，这些记录会新增到数据库中。是否继续？`)) {
+                    API.importItems(items).then(result => { alert(result.message); loadData(); }).catch(err => alert('导入失败：' + err.message));
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+        window.handleFileSelect = handleFileSelect;
+
+        // 初始化
+        loadData();
+    </script>
+</body>
+</html>
